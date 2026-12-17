@@ -8,6 +8,8 @@ def initialize_state() -> None:
         "active_character": "Артём",
         "talked_to": [],
         "earned_sparks": [],
+        "player_x": 7,
+        "player_y": 11,
     }
 
     for key, value in defaults.items():
