@@ -1,5 +1,9 @@
+.godot/
+.import/
 .venv/
 __pycache__/
 *.py[cod]
-.streamlit/secrets.toml
+export.cfg
+export_presets.cfg
+*.translation
 .DS_Store
