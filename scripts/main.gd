@@ -3,6 +3,8 @@ extends Node2D
 const VIEW_SIZE := Vector2(960, 540)
 const PLAYER_SPEED := 180.0
 const INTERACTION_DISTANCE := 88.0
+const PLAYER_FEET_OFFSET := Vector2(0, 103)
+const TABLE_COLLIDER := Rect2(278, 254, 386, 194)
 const CHARACTERS := {
 	"Аня": {
 		"position": Vector2(698, 256),
@@ -12,11 +14,11 @@ const CHARACTERS := {
 		"top": "#f4f0df",
 		"bottom": "#3e6a96",
 		"accent": "#4f78a3",
-		"style": "wavy",
+		"style": "shoulder_wavy",
 		"line": "Ну же! Давайте уже чем-нибудь займемся! Праздник же го тусить! Надо чето делать!"
 	},
 	"Феруза": {
-		"position": Vector2(282, 274),
+		"position": Vector2(260, 265),
 		"skin": "#b9815b",
 		"hair": "#1d1918",
 		"eyes": "#493126",
@@ -27,7 +29,7 @@ const CHARACTERS := {
 		"line": "Как круто что мы все таки собрались впервые вместе отметить этот Новый Год вместе"
 	},
 	"Таня": {
-		"position": Vector2(766, 351),
+		"position": Vector2(710, 365),
 		"skin": "#dfc0a1",
 		"hair": "#2a1e1b",
 		"eyes": "#65a66e",
@@ -38,7 +40,7 @@ const CHARACTERS := {
 		"line": "О, Артем снизошел до нас боже. Это че новогоднее чудо?"
 	},
 	"Лиля": {
-		"position": Vector2(454, 343),
+		"position": Vector2(420, 355),
 		"skin": "#eac9ad",
 		"hair": "#625044",
 		"eyes": "#777ea5",
@@ -49,7 +51,7 @@ const CHARACTERS := {
 		"line": "Как хорошо что сегодня нет работы и я смогла спокойно прийти, чтобы посидеть с вами, а то задолбала уже эта работа"
 	},
 	"Алина": {
-		"position": Vector2(322, 360),
+		"position": Vector2(300, 355),
 		"skin": "#e7c3a7",
 		"hair": "#51463f",
 		"eyes": "#6e5143",
@@ -63,11 +65,13 @@ const CHARACTERS := {
 
 const CHARACTER_ORDER := ["Аня", "Феруза", "Таня", "Лиля", "Алина"]
 
-var player_position := Vector2(510, 318)
+var player_position := Vector2(510, 355)
 var talked_to: Array[String] = []
 var phase := "intro"
 var dialogue_speaker := "Артём"
 var dialogue_text := "Ухты... я серьезно нашел в себе капельку энергии прийти сегодня, я давно не видел своих друзей, здорово что мы все собрались, настроение у меня конечно как обычно мрачное... подойду и спрошу у друзей как они."
+var visible_character_count := 0
+var typewriter_accumulator := 0.0
 var interaction_hint := ""
 var scene_flash := 0.0
 var elapsed := 0.0
@@ -77,6 +81,9 @@ var player_facing := Vector2.DOWN
 
 func _ready() -> void:
 	_setup_input()
+	_set_dialogue(dialogue_speaker, dialogue_text)
+	var music: Node = load("res://scripts/holiday_music.gd").new()
+	add_child(music)
 	DisplayServer.window_set_title("Шесть искр до полуночи")
 	queue_redraw()
 
@@ -106,52 +113,102 @@ func _process(delta: float) -> void:
 		player_is_moving = direction != Vector2.ZERO
 		if direction != Vector2.ZERO:
 			player_facing = direction
-			player_position += direction.normalized() * PLAYER_SPEED * delta
-			player_position.x = clampf(player_position.x, 70.0, 890.0)
-			player_position.y = clampf(player_position.y, 210.0, 475.0)
+			_move_player(direction.normalized() * PLAYER_SPEED * delta)
 	else:
 		player_is_moving = false
+	_update_typewriter(delta)
 	if scene_flash > 0.0:
 		scene_flash = maxf(0.0, scene_flash - delta * 0.65)
 	queue_redraw()
 
 
+func _move_player(motion: Vector2) -> void:
+	var horizontal := player_position + Vector2(motion.x, 0)
+	if _is_walkable(horizontal):
+		player_position = horizontal
+
+	var vertical := player_position + Vector2(0, motion.y)
+	if _is_walkable(vertical):
+		player_position = vertical
+
+
+func _is_walkable(candidate: Vector2) -> bool:
+	var feet := candidate + PLAYER_FEET_OFFSET
+	if feet.x < 28.0 or feet.x > 932.0 or feet.y < 208.0 or feet.y > 525.0:
+		return false
+
+	if TABLE_COLLIDER.has_point(feet):
+		return false
+	if Rect2(54, 321, 145, 163).has_point(feet):
+		return false
+	if Rect2(739, 289, 148, 182).has_point(feet):
+		return false
+
+	return true
+
+
+func _set_dialogue(speaker: String, text: String) -> void:
+	dialogue_speaker = speaker
+	dialogue_text = text
+	visible_character_count = 0
+	typewriter_accumulator = 0.0
+
+
+func _visible_dialogue() -> String:
+	return dialogue_text.substr(0, visible_character_count)
+
+
+func _update_typewriter(delta: float) -> void:
+	if visible_character_count >= dialogue_text.length():
+		return
+
+	typewriter_accumulator += delta
+	while typewriter_accumulator >= 0.026 and visible_character_count < dialogue_text.length():
+		typewriter_accumulator -= 0.026
+		visible_character_count += 1
+		var character := dialogue_text.substr(visible_character_count - 1, 1)
+		if character in [".", ",", "!", "?", ":", "—"]:
+			typewriter_accumulator -= 0.052
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
+
+	if visible_character_count < dialogue_text.length() and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_E]:
+		visible_character_count = dialogue_text.length()
+		typewriter_accumulator = 0.0
+		queue_redraw()
+		return
+
 	match phase:
 		"intro":
 			if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_SPACE:
 				phase = "room"
-				dialogue_speaker = ""
-				dialogue_text = "Подойди к друзьям и нажми E, чтобы поговорить."
+				_set_dialogue("", "Подойди к друзьям и нажми E, чтобы поговорить.")
 		"room":
 			if event.keycode == KEY_E:
 				_talk_to_nearest()
 			elif (event.keycode == KEY_ENTER or event.keycode == KEY_SPACE) and talked_to.size() == CHARACTER_ORDER.size():
 				phase = "darkness"
-				dialogue_speaker = "Госпожа Дурман"
-				dialogue_text = "Вы больше никогда не увидите друг друга. Вы навсегда останетесь одни, а ваш Новый год будет испорчен!"
+				_set_dialogue("Госпожа Дурман", "Вы больше никогда не увидите друг друга. Вы навсегда останетесь одни, а ваш Новый год будет испорчен!")
 				scene_flash = 0.0
 		"darkness":
 			if event.keycode == KEY_ENTER or event.keycode == KEY_SPACE:
 				phase = "green_flash"
 				scene_flash = 1.0
-				dialogue_speaker = ""
-				dialogue_text = "Зелёная вспышка — и друзья исчезают в разных мирах."
+				_set_dialogue("", "Зелёная вспышка — и друзья исчезают в разных мирах.")
 		"green_flash":
 			if event.keycode == KEY_ENTER or event.keycode == KEY_SPACE:
 				phase = "artem_world"
 				scene_flash = 0.0
-				dialogue_speaker = "Артём · Город недосказанных вещей"
-				dialogue_text = "Заснеженный город хранит ответы за шутками, намёками и недосказанными словами."
+				_set_dialogue("Артём · Город недосказанных вещей", "Заснеженный город хранит ответы за шутками, намёками и недосказанными словами.")
 		"artem_world":
 			if event.keycode == KEY_ENTER or event.keycode == KEY_SPACE:
 				phase = "room"
 				talked_to.clear()
-				player_position = Vector2(510, 318)
-				dialogue_speaker = ""
-				dialogue_text = "Это начало приключения. Скоро здесь появится мир Артёма."
+				player_position = Vector2(510, 355)
+				_set_dialogue("", "Это начало приключения. Скоро здесь появится мир Артёма.")
 	queue_redraw()
 
 
@@ -165,11 +222,9 @@ func _talk_to_nearest() -> void:
 			nearest_name = character_name
 			nearest_distance = distance
 	if nearest_name.is_empty():
-		dialogue_speaker = ""
-		dialogue_text = "Подойди ближе к другу, чтобы поговорить."
+		_set_dialogue("", "Подойди ближе к другу, чтобы поговорить.")
 		return
-	dialogue_speaker = nearest_name
-	dialogue_text = CHARACTERS[nearest_name]["line"]
+	_set_dialogue(nearest_name, CHARACTERS[nearest_name]["line"])
 	if not talked_to.has(nearest_name):
 		talked_to.append(nearest_name)
 
@@ -191,6 +246,7 @@ func _draw_room() -> void:
 	draw_rect(Rect2(Vector2.ZERO, VIEW_SIZE), Color("#263944"))
 	_draw_wall()
 	_draw_floor()
+	_draw_rug()
 	_draw_window(Rect2(54, 45, 205, 132))
 	_draw_window(Rect2(687, 42, 215, 136))
 	_draw_picture_frame()
@@ -238,16 +294,34 @@ func _draw_wall() -> void:
 
 
 func _draw_floor() -> void:
-	draw_rect(Rect2(0, 207, 960, 333), Color("#697f56"))
-	for y in range(210, 540, 24):
-		for x in range(0, 960, 24):
-			var alternate := (int(x / 24) + int(y / 24)) % 2 == 0
-			var tile_color := Color("#72875c") if alternate else Color("#667b52")
-			draw_rect(Rect2(x, y, 24, 24), tile_color)
-			draw_rect(Rect2(x + 4, y + 6, 3, 2), Color("#879667"))
-			draw_rect(Rect2(x + 17, y + 17, 4, 2), Color("#586f4a"))
-	draw_rect(Rect2(0, 526, 960, 14), Color("#2c4542"))
-	draw_rect(Rect2(0, 526, 960, 4), Color("#93654b"))
+	draw_rect(Rect2(0, 207, 960, 333), Color("#704b38"))
+	for row in range(14):
+		var y := 207 + row * 24
+		var offset := 0 if row % 2 == 0 else 28
+		for x in range(-offset, 960, 56):
+			var plank := Color("#916346") if row % 2 == 0 else Color("#82583f")
+			draw_rect(Rect2(x + 1, y + 1, 53, 21), plank)
+			draw_rect(Rect2(x + 3, y + 3, 47, 2), plank.lightened(0.12))
+			draw_rect(Rect2(x + 8, y + 11, 25, 2), plank.darkened(0.12))
+			draw_rect(Rect2(x + 5, y + 5, 2, 2), Color("#c59b6d"))
+			draw_rect(Rect2(x + 48, y + 17, 2, 2), Color("#c59b6d"))
+	draw_rect(Rect2(0, 526, 960, 14), Color("#4b342e"))
+	draw_rect(Rect2(0, 526, 960, 4), Color("#b17b53"))
+
+
+func _draw_rug() -> void:
+	draw_rect(Rect2(244, 230, 472, 272), Color("#4c3038"))
+	draw_rect(Rect2(254, 240, 452, 252), Color("#873f43"))
+	draw_rect(Rect2(266, 252, 428, 228), Color("#a3544d"))
+	draw_rect(Rect2(278, 264, 404, 204), Color("#9a5148"))
+	for x in range(280, 682, 16):
+		draw_rect(Rect2(x, 246, 7, 4), Color("#e0bd79"))
+		draw_rect(Rect2(x, 482, 7, 4), Color("#e0bd79"))
+	for y in range(264, 472, 16):
+		draw_rect(Rect2(264, y, 4, 7), Color("#e0bd79"))
+		draw_rect(Rect2(690, y, 4, 7), Color("#e0bd79"))
+	draw_rect(Rect2(470, 240, 20, 4), Color("#e8cb86"))
+	draw_rect(Rect2(478, 234, 4, 16), Color("#e8cb86"))
 
 
 func _draw_window(rect: Rect2) -> void:
@@ -260,6 +334,11 @@ func _draw_window(rect: Rect2) -> void:
 		var snow_x := rect.position.x + 20 + fposmod(float(i * 43) + elapsed * 8.0, rect.size.x - 38)
 		var snow_y := rect.position.y + 18 + fposmod(float(i * 27) + elapsed * 12.0, rect.size.y - 34)
 		draw_rect(Rect2(snow_x, snow_y, 3, 3), Color("#e7e9d8"))
+	draw_rect(Rect2(rect.position.x - 3, rect.position.y - 7, 15, rect.size.y + 14), Color("#9a514b"))
+	draw_rect(Rect2(rect.end.x - 12, rect.position.y - 7, 15, rect.size.y + 14), Color("#9a514b"))
+	draw_rect(Rect2(rect.position.x - 7, rect.position.y - 9, rect.size.x + 14, 11), Color("#c18b60"))
+	draw_rect(Rect2(rect.position.x - 3, rect.position.y - 5, 7, 9), Color("#dfb577"))
+	draw_rect(Rect2(rect.end.x - 4, rect.position.y - 5, 7, 9), Color("#dfb577"))
 
 
 func _draw_picture_frame() -> void:
@@ -406,9 +485,7 @@ func _draw_character(character_name: String, position: Vector2, data: Dictionary
 	var is_small := character_name == "Лиля"
 	var body_scale := 0.88 if is_small else 1.0
 	var torso_width := 28.0 * body_scale
-	var height := 84.0 if not is_small else 76.0
-
-	draw_rect(Rect2(x - 18, y + height - 4, 38, 8), Color(0.06, 0.08, 0.09, 0.38))
+	draw_rect(Rect2(x - 18, y + 101, 38, 8), Color(0.06, 0.08, 0.09, 0.38))
 
 	# Back hair silhouette, shaped differently for each hairstyle.
 	match style:
@@ -430,6 +507,12 @@ func _draw_character(character_name: String, position: Vector2, data: Dictionary
 			draw_rect(Rect2(x - 16, head_y + 16, 36, 34), dark_hair)
 			draw_rect(Rect2(x - 19, head_y + 29, 7, 20), hair)
 			draw_rect(Rect2(x + 16, head_y + 28, 7, 22), hair)
+		"shoulder_wavy":
+			draw_rect(Rect2(x - 15, head_y + 16, 34, 43), dark_hair)
+			draw_rect(Rect2(x - 19, head_y + 26, 7, 31), hair)
+			draw_rect(Rect2(x + 15, head_y + 25, 8, 32), hair)
+			draw_rect(Rect2(x - 18, head_y + 51, 8, 8), hair_light)
+			draw_rect(Rect2(x + 15, head_y + 50, 8, 9), dark_hair)
 		_:
 			draw_rect(Rect2(x - 14, head_y + 16, 32, 29), dark_hair)
 
@@ -451,11 +534,16 @@ func _draw_character(character_name: String, position: Vector2, data: Dictionary
 	draw_rect(Rect2(x - 9, head_y + 13, 14, 3), hair_light)
 	draw_rect(Rect2(x - 16, head_y + 20, 7, 10), hair)
 	draw_rect(Rect2(x + 13, head_y + 19, 7, 10), hair.darkened(0.08))
-	if style in ["fringe", "wavy", "bob"]:
+	if style in ["fringe", "wavy", "bob", "shoulder_wavy"]:
 		draw_rect(Rect2(x - 11, head_y + 19, 10, 9), hair)
 		draw_rect(Rect2(x - 3, head_y + 21, 8, 7), dark_hair)
 		draw_rect(Rect2(x + 4, head_y + 18, 8, 8), hair)
 		draw_rect(Rect2(x + 8, head_y + 20, 5, 8), hair_light)
+		if style == "shoulder_wavy":
+			draw_rect(Rect2(x - 18, head_y + 55, 6, 5), hair_light)
+			draw_rect(Rect2(x + 15, head_y + 54, 7, 6), hair_light)
+			draw_rect(Rect2(x - 14, head_y + 34, 3, 10), hair_light)
+			draw_rect(Rect2(x + 13, head_y + 38, 3, 9), dark_hair)
 	elif style == "long_wavy":
 		draw_rect(Rect2(x - 12, head_y + 19, 12, 6), hair)
 		draw_rect(Rect2(x - 4, head_y + 22, 12, 6), dark_hair)
@@ -578,7 +666,7 @@ func _draw_intro_overlay() -> void:
 	draw_rect(Rect2(108, 124, 744, 284), Color("#d2b778"), false, 4.0)
 	_draw_centered_text("ШЕСТЬ ИСКР ДО ПОЛУНОЧИ", 193, 26, Color("#f1cf82"))
 	_draw_centered_text("Артём", 235, 20, Color("#a9cae6"))
-	_draw_wrapped_text(dialogue_text, Rect2(158, 258, 644, 105), 19, Color("#f6f0dd"), 9)
+	_draw_wrapped_text(_visible_dialogue(), Rect2(158, 258, 644, 105), 19, Color("#f6f0dd"), 9)
 	_draw_centered_text("НАЖМИ ENTER, ЧТОБЫ НАЧАТЬ", 381, 15, Color("#f1cf82"))
 
 
@@ -603,7 +691,7 @@ func _draw_darkness() -> void:
 	draw_rect(Rect2(178, 116, 604, 300), Color("#12131b"))
 	draw_rect(Rect2(182, 120, 596, 292), Color("#d0b77a"), false, 3.0)
 	_draw_centered_text("ГОСПОЖА ДУРМАН", 168, 29, Color("#d9c181"))
-	_draw_wrapped_text(dialogue_text, Rect2(224, 214, 512, 132), 22, Color("#f4eee0"), 9)
+	_draw_wrapped_text(_visible_dialogue(), Rect2(224, 214, 512, 132), 22, Color("#f4eee0"), 9)
 	_draw_centered_text("НАЖМИ ENTER", 380, 15, Color("#dfc778"))
 
 
@@ -612,7 +700,7 @@ func _draw_green_flash() -> void:
 	draw_rect(Rect2(150, 100, 660, 320), Color(0.03, 0.16, 0.12, 0.88))
 	draw_rect(Rect2(154, 104, 652, 312), Color("#b1db8a"), false, 3.0)
 	_draw_centered_text("РАЗБРОСАНЫ ПО МИРАМ", 179, 25, Color("#d9f6a8"))
-	_draw_wrapped_text(dialogue_text, Rect2(240, 232, 480, 86), 21, Color("#f4f5dc"), 10)
+	_draw_wrapped_text(_visible_dialogue(), Rect2(240, 232, 480, 86), 21, Color("#f4f5dc"), 10)
 	_draw_centered_text("НАЖМИ ENTER", 370, 15, Color("#d9f6a8"))
 
 
@@ -642,7 +730,7 @@ func _draw_dialogue_box() -> void:
 	elif phase == "room":
 		speaker = speaker.to_upper()
 	draw_string(ThemeDB.fallback_font, Vector2(43, 480), speaker, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f1cf82"))
-	_draw_wrapped_text(dialogue_text, Rect2(43, 487, 865, 30), 15, Color("#f7f1e4"), 7)
+	_draw_wrapped_text(_visible_dialogue(), Rect2(43, 487, 865, 30), 15, Color("#f7f1e4"), 7)
 	if phase == "room":
 		var nearest := _nearest_character_name()
 		if not nearest.is_empty() and not talked_to.has(nearest):
