@@ -7,7 +7,7 @@ const CHARACTERS := {
 	"Аня": {
 		"position": Vector2(698, 256),
 		"skin": "#f0c7a3",
-		"hair": "#a77b50",
+		"hair": "#3a281f",
 		"eyes": "#5d402d",
 		"top": "#f4f0df",
 		"bottom": "#3e6a96",
@@ -40,7 +40,7 @@ const CHARACTERS := {
 	"Лиля": {
 		"position": Vector2(454, 343),
 		"skin": "#eac9ad",
-		"hair": "#d2c7a7",
+		"hair": "#625044",
 		"eyes": "#777ea5",
 		"top": "#24252b",
 		"bottom": "#7394a8",
@@ -51,7 +51,7 @@ const CHARACTERS := {
 	"Алина": {
 		"position": Vector2(322, 360),
 		"skin": "#e7c3a7",
-		"hair": "#c2b6a7",
+		"hair": "#51463f",
 		"eyes": "#6e5143",
 		"top": "#7d2f3f",
 		"bottom": "#55313a",
@@ -71,6 +71,8 @@ var dialogue_text := "Ухты... я серьезно нашел в себе к�
 var interaction_hint := ""
 var scene_flash := 0.0
 var elapsed := 0.0
+var player_is_moving := false
+var player_facing := Vector2.DOWN
 
 
 func _ready() -> void:
@@ -101,10 +103,14 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	if phase == "room":
 		var direction := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		player_is_moving = direction != Vector2.ZERO
 		if direction != Vector2.ZERO:
+			player_facing = direction
 			player_position += direction.normalized() * PLAYER_SPEED * delta
 			player_position.x = clampf(player_position.x, 70.0, 890.0)
 			player_position.y = clampf(player_position.y, 210.0, 475.0)
+	else:
+		player_is_moving = false
 	if scene_flash > 0.0:
 		scene_flash = maxf(0.0, scene_flash - delta * 0.65)
 	queue_redraw()
@@ -201,7 +207,8 @@ func _draw_room() -> void:
 		draw_order.append({"name": character_name, "position": character["position"]})
 	draw_order.append({"name": "Артём", "position": player_position})
 	draw_order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["position"].y < b["position"].y)
-	for entry: Dictionary in draw_order:
+	for index in range(draw_order.size()):
+		var entry: Dictionary = draw_order[index]
 		var character_name: String = entry["name"]
 		var position: Vector2 = entry["position"]
 		var character_data: Dictionary = {
@@ -211,7 +218,10 @@ func _draw_room() -> void:
 		}
 		if character_name != "Артём":
 			character_data = CHARACTERS[character_name]
-		_draw_character(character_name, position, character_data)
+		var character_phase := float(index) * 1.31
+		if character_name != "Артём":
+			position.y += sin(elapsed * 2.2 + character_phase) * 1.25
+		_draw_character(character_name, position, character_data, character_phase)
 
 
 func _draw_wall() -> void:
@@ -274,10 +284,20 @@ func _draw_fireplace() -> void:
 	draw_rect(Rect2(762, 304, 102, 150), Color("#765145"))
 	draw_rect(Rect2(772, 314, 82, 116), Color("#352f31"))
 	draw_rect(Rect2(739, 453, 148, 18), Color("#684735"))
-	draw_rect(Rect2(780, 414, 18, 19), Color("#dc713f"))
-	draw_rect(Rect2(798, 402, 25, 31), Color("#f1b34f"))
-	draw_rect(Rect2(821, 414, 18, 19), Color("#d9533f"))
-	draw_rect(Rect2(803, 411, 14, 17), Color("#ffe28a"))
+	var flame_left := 16.0 + 5.0 * sin(elapsed * 8.0)
+	var flame_center := 29.0 + 7.0 * sin(elapsed * 6.7 + 1.1)
+	var flame_right := 17.0 + 5.0 * sin(elapsed * 7.4 + 2.0)
+	draw_rect(Rect2(779, 433.0 - flame_left, 19, flame_left), Color("#dc713f"))
+	draw_rect(Rect2(784, 430.0 - flame_left, 8, 8), Color("#f2a64d"))
+	draw_rect(Rect2(798, 433.0 - flame_center, 25, flame_center), Color("#e88c3e"))
+	draw_rect(Rect2(804, 430.0 - flame_center, 13, flame_center - 4.0), Color("#f1b34f"))
+	draw_rect(Rect2(808, 427.0 - flame_center * 0.62, 7, flame_center * 0.62), Color("#ffe28a"))
+	draw_rect(Rect2(821, 433.0 - flame_right, 18, flame_right), Color("#d9533f"))
+	draw_rect(Rect2(825, 430.0 - flame_right, 8, 8), Color("#f0a04b"))
+	for ember in range(5):
+		var ember_x := 786.0 + fposmod(float(ember * 23) + elapsed * (10.0 + ember), 66.0)
+		var ember_y := 420.0 - fposmod(elapsed * (14.0 + ember * 2.0) + ember * 17.0, 40.0)
+		draw_rect(Rect2(ember_x, ember_y, 3, 3), Color("#ffd978", 0.7))
 
 
 func _draw_table() -> void:
@@ -314,10 +334,17 @@ func _draw_tree() -> void:
 	_draw_tree_garland(796, 365, 84)
 	var ornaments := [
 		[817, 287, "#dd5963"], [844, 305, "#e5bf61"], [828, 343, "#73a9c5"],
-		[853, 371, "#dc5c59"], [812, 383, "#e7c96a"], [848, 255, "#d85453"]
+		[853, 371, "#dc5c59"], [812, 383, "#e7c96a"], [848, 255, "#d85453"],
+		[830, 323, "#e5bf61"], [808, 348, "#d9535b"], [862, 393, "#81b2cb"],
+		[839, 389, "#d95850"], [820, 268, "#79b5a0"], [858, 338, "#e9c46f"]
 	]
-	for ornament: Array in ornaments:
-		draw_rect(Rect2(ornament[0], ornament[1], 9, 9), Color(ornament[2]))
+	for index in range(ornaments.size()):
+		var ornament: Array = ornaments[index]
+		var glows := 0.72 + 0.28 * sin(elapsed * 3.2 + float(index) * 1.7)
+		var ornament_color := Color(ornament[2]).lightened(glows * 0.17)
+		draw_rect(Rect2(ornament[0], ornament[1], 8, 8), ornament_color.darkened(0.16))
+		draw_rect(Rect2(ornament[0] + 2, ornament[1] + 1, 4, 5), ornament_color)
+		draw_rect(Rect2(ornament[0] + 3, ornament[1] + 2, 2, 2), ornament_color.lightened(0.4))
 
 
 func _draw_tree_garland(x: int, y: int, width: int) -> void:
@@ -327,7 +354,7 @@ func _draw_tree_garland(x: int, y: int, width: int) -> void:
 
 func _draw_garland() -> void:
 	for x in range(16, 949, 18):
-		var y := 18 + int(sin(float(x) / 68.0) * 11.0)
+		var y := 18 + int(sin(float(x) / 68.0 + elapsed * 1.3) * 11.0)
 		draw_rect(Rect2(x, y, 8, 5), Color("#d6a76c"))
 		var bulb_color: Color
 		match int(x / 18) % 4:
@@ -335,8 +362,9 @@ func _draw_garland() -> void:
 			1: bulb_color = Color("#e6cf6d")
 			2: bulb_color = Color("#77b58a")
 			_: bulb_color = Color("#84b2cc")
-		draw_rect(Rect2(x + 2, y + 5, 5, 7), bulb_color)
-		draw_rect(Rect2(x + 1, y + 3, 7, 2), bulb_color.lightened(0.3))
+		var pulse := 0.62 + 0.38 * sin(elapsed * 4.0 + float(x) * 0.08)
+		draw_rect(Rect2(x + 2, y + 5, 5, 7), bulb_color.darkened(1.0 - pulse))
+		draw_rect(Rect2(x + 1, y + 3, 7, 2), bulb_color.lightened(0.3 + pulse * 0.35))
 
 
 func _draw_room_lights() -> void:
@@ -345,13 +373,16 @@ func _draw_room_lights() -> void:
 	draw_rect(Rect2(459, 15, 42, 12), Color("#f3d996"))
 	draw_rect(Rect2(466, 27, 28, 4), Color("#fff0bd"))
 	for i in range(5):
-		var flicker := 0 if int(elapsed * 4.0) % 5 == i else 1
-		draw_rect(Rect2(462 + i * 7, 27, 3, 3 + flicker), Color("#fff6d3"))
+		var pulse := 0.7 + 0.3 * sin(elapsed * 5.3 + i * 1.8)
+		var glow := Color("#fff6d3").lerp(Color("#f4b65b"), 1.0 - pulse)
+		draw_rect(Rect2(462 + i * 7, 27, 3, 4), glow.darkened(0.1))
+		draw_rect(Rect2(463 + i * 7, 27, 1, 2), Color("#fffde8"))
 
 
-func _draw_character(character_name: String, position: Vector2, data: Dictionary) -> void:
-	var x := roundf(position.x / 3.0) * 3.0
-	var y := roundf(position.y / 3.0) * 3.0
+func _draw_character(character_name: String, position: Vector2, data: Dictionary, animation_phase: float) -> void:
+	var pixel := 2.0
+	var x := roundf(position.x / pixel) * pixel
+	var y := roundf(position.y / pixel) * pixel
 	var skin: Color = Color(data["skin"])
 	var hair: Color = Color(data["hair"])
 	var eyes: Color = Color(data["eyes"])
@@ -359,72 +390,186 @@ func _draw_character(character_name: String, position: Vector2, data: Dictionary
 	var bottom: Color = Color(data["bottom"])
 	var accent: Color = Color(data["accent"])
 	var style: String = data["style"]
-	var unit := 3.0
-	var height := 55.0 if character_name == "Лиля" else 61.0
+	var is_player := character_name == "Артём"
+	var moving := is_player and player_is_moving
+	var step := sin(elapsed * 13.0) if moving else 0.0
+	var breathing := sin(elapsed * 2.4 + animation_phase) * 1.3
+	var blink := fposmod(elapsed + animation_phase * 1.7, 4.1) > 3.91
+	var bob := absf(step) * 2.0 if moving else breathing
+	var head_y := y - bob
+	var dark_hair := hair.darkened(0.32)
+	var hair_light := hair.lightened(0.19)
+	var shadow := Color("#273038")
+	var outline := Color("#302a2b")
+	var leg_swing := step * 5.0
+	var arm_swing := step * 3.2
+	var is_small := character_name == "Лиля"
+	var body_scale := 0.88 if is_small else 1.0
+	var torso_width := 28.0 * body_scale
+	var height := 84.0 if not is_small else 76.0
 
-	draw_rect(Rect2(x - 15, y + height - 2, 33, 7), Color(0.09, 0.12, 0.12, 0.48))
+	draw_rect(Rect2(x - 18, y + height - 4, 38, 8), Color(0.06, 0.08, 0.09, 0.38))
 
-	if style in ["long_wavy", "glasses"]:
-		draw_rect(Rect2(x - 9, y + 8, 27, 30), hair)
-		draw_rect(Rect2(x - 12, y + 18, 6, 20), hair)
-		draw_rect(Rect2(x + 15, y + 17, 6, 21), hair.lightened(0.08))
-	elif style == "straight":
-		draw_rect(Rect2(x - 9, y + 5, 27, 37), hair)
-		draw_rect(Rect2(x - 12, y + 20, 6, 19), hair)
-		draw_rect(Rect2(x + 15, y + 18, 6, 20), hair.lightened(0.06))
-	elif style == "bob":
-		draw_rect(Rect2(x - 9, y + 7, 27, 26), hair)
-		draw_rect(Rect2(x - 12, y + 17, 6, 15), hair)
-		draw_rect(Rect2(x + 15, y + 17, 6, 16), hair.lightened(0.05))
+	# Back hair silhouette, shaped differently for each hairstyle.
+	match style:
+		"long_wavy":
+			draw_rect(Rect2(x - 15, head_y + 17, 34, 39), dark_hair)
+			draw_rect(Rect2(x - 19, head_y + 28, 7, 28), hair)
+			draw_rect(Rect2(x + 15, head_y + 24, 8, 32), hair)
+			draw_rect(Rect2(x - 17, head_y + 51, 7, 8), hair_light)
+			draw_rect(Rect2(x + 16, head_y + 49, 7, 9), dark_hair)
+		"glasses":
+			draw_rect(Rect2(x - 15, head_y + 15, 34, 38), dark_hair)
+			draw_rect(Rect2(x - 19, head_y + 27, 7, 25), hair)
+			draw_rect(Rect2(x + 15, head_y + 27, 7, 25), hair)
+		"straight":
+			draw_rect(Rect2(x - 15, head_y + 13, 34, 45), dark_hair)
+			draw_rect(Rect2(x - 19, head_y + 29, 7, 28), hair)
+			draw_rect(Rect2(x + 15, head_y + 25, 7, 31), hair)
+		"bob":
+			draw_rect(Rect2(x - 16, head_y + 16, 36, 34), dark_hair)
+			draw_rect(Rect2(x - 19, head_y + 29, 7, 20), hair)
+			draw_rect(Rect2(x + 16, head_y + 28, 7, 22), hair)
+		_:
+			draw_rect(Rect2(x - 14, head_y + 16, 32, 29), dark_hair)
 
-	draw_rect(Rect2(x - 9, y + 10, 27, 24), hair)
-	draw_rect(Rect2(x - 6, y + 16, 21, 21), skin)
-	draw_rect(Rect2(x - 12, y + 22, 6, 9), skin)
-	draw_rect(Rect2(x + 15, y + 22, 6, 9), skin)
-	draw_rect(Rect2(x - 9, y + 8, 27, 9), hair)
+	# Neck, ears and pixel-shaded face.
+	draw_rect(Rect2(x - 5, head_y + 43, 13, 11), skin.darkened(0.08))
+	draw_rect(Rect2(x - 18, head_y + 28, 5, 10), skin.darkened(0.08))
+	draw_rect(Rect2(x + 16, head_y + 28, 5, 10), skin.darkened(0.08))
+	draw_rect(Rect2(x - 15, head_y + 20, 34, 31), skin.darkened(0.22))
+	draw_rect(Rect2(x - 13, head_y + 18, 30, 31), skin)
+	draw_rect(Rect2(x - 11, head_y + 20, 6, 4), skin.lightened(0.12))
+	draw_rect(Rect2(x - 13, head_y + 39, 5, 5), skin.darkened(0.1))
+	draw_rect(Rect2(x + 10, head_y + 40, 5, 4), skin.darkened(0.12))
+	draw_rect(Rect2(x - 11, head_y + 44, 20, 3), skin.darkened(0.09))
 
+	# Hair cap, fringe, highlights and strands.
+	draw_rect(Rect2(x - 16, head_y + 14, 36, 12), dark_hair)
+	draw_rect(Rect2(x - 13, head_y + 11, 30, 8), hair)
+	draw_rect(Rect2(x - 9, head_y + 9, 22, 5), hair)
+	draw_rect(Rect2(x - 9, head_y + 13, 14, 3), hair_light)
+	draw_rect(Rect2(x - 16, head_y + 20, 7, 10), hair)
+	draw_rect(Rect2(x + 13, head_y + 19, 7, 10), hair.darkened(0.08))
 	if style in ["fringe", "wavy", "bob"]:
-		draw_rect(Rect2(x - 6, y + 14, 12, 6), hair)
-		draw_rect(Rect2(x + 3, y + 17, 6, 5), hair.lightened(0.06))
+		draw_rect(Rect2(x - 11, head_y + 19, 10, 9), hair)
+		draw_rect(Rect2(x - 3, head_y + 21, 8, 7), dark_hair)
+		draw_rect(Rect2(x + 4, head_y + 18, 8, 8), hair)
+		draw_rect(Rect2(x + 8, head_y + 20, 5, 8), hair_light)
 	elif style == "long_wavy":
-		draw_rect(Rect2(x - 6, y + 14, 18, 5), hair)
-		draw_rect(Rect2(x + 6, y + 17, 6, 6), hair.lightened(0.05))
+		draw_rect(Rect2(x - 12, head_y + 19, 12, 6), hair)
+		draw_rect(Rect2(x - 4, head_y + 22, 12, 6), dark_hair)
+		draw_rect(Rect2(x + 4, head_y + 18, 11, 6), hair)
+		draw_rect(Rect2(x + 9, head_y + 22, 6, 7), hair_light)
+	else:
+		draw_rect(Rect2(x - 11, head_y + 18, 12, 7), hair)
+		draw_rect(Rect2(x - 1, head_y + 21, 9, 7), dark_hair)
+		draw_rect(Rect2(x + 5, head_y + 18, 9, 6), hair)
+		draw_rect(Rect2(x + 10, head_y + 21, 5, 7), hair_light)
+	if style in ["long_wavy", "glasses"]:
+		for strand in range(3):
+			var strand_x := x - 15 + strand * 12
+			draw_rect(Rect2(strand_x, head_y + 32 + (strand % 2) * 7, 3, 9), hair_light if strand == 1 else hair)
 
-	var eye_size := 4.0 if character_name == "Лиля" else 3.0
-	draw_rect(Rect2(x - 3, y + 24, eye_size, eye_size), Color("#fff5e3"))
-	draw_rect(Rect2(x + 7, y + 24, eye_size, eye_size), Color("#fff5e3"))
-	draw_rect(Rect2(x - 1, y + 25, 2, 3), eyes)
-	draw_rect(Rect2(x + 9, y + 25, 2, 3), eyes)
-	draw_rect(Rect2(x + 1, y + 32, 6, 2), Color("#a85f59"))
+	# Brows, large expressive eyes, pupils, catchlights and nose.
+	var eye_y := head_y + 32
+	draw_rect(Rect2(x - 10, eye_y - 4, 8, 3), dark_hair)
+	draw_rect(Rect2(x + 4, eye_y - 4, 8, 3), dark_hair)
+	if blink:
+		draw_rect(Rect2(x - 9, eye_y + 2, 8, 2), dark_hair)
+		draw_rect(Rect2(x + 5, eye_y + 2, 8, 2), dark_hair)
+	else:
+		draw_rect(Rect2(x - 10, eye_y, 9, 10), Color("#fff0d9"))
+		draw_rect(Rect2(x + 4, eye_y, 9, 10), Color("#fff0d9"))
+		draw_rect(Rect2(x - 7, eye_y + 2, 5, 7), eyes)
+		draw_rect(Rect2(x + 6, eye_y + 2, 5, 7), eyes)
+		draw_rect(Rect2(x - 6, eye_y + 3, 3, 5), eyes.darkened(0.27))
+		draw_rect(Rect2(x + 7, eye_y + 3, 3, 5), eyes.darkened(0.27))
+		draw_rect(Rect2(x - 6, eye_y + 2, 2, 2), Color.WHITE)
+		draw_rect(Rect2(x + 7, eye_y + 2, 2, 2), Color.WHITE)
+	draw_rect(Rect2(x + 1, eye_y + 9, 3, 3), skin.darkened(0.18))
+	draw_rect(Rect2(x - 4, head_y + 45, 10, 2), Color("#a85f59"))
+	draw_rect(Rect2(x - 4, head_y + 47, 7, 2), Color("#d28a7c"))
 
 	if style == "glasses":
-		draw_rect(Rect2(x - 5, y + 22, 9, 8), Color("#b9d1d1"), false, 1.5)
-		draw_rect(Rect2(x + 6, y + 22, 9, 8), Color("#b9d1d1"), false, 1.5)
-		draw_rect(Rect2(x + 4, y + 25, 3, 2), Color("#2b2928"))
+		draw_rect(Rect2(x - 12, eye_y - 2, 13, 14), Color("#413a36"), false, 2.0)
+		draw_rect(Rect2(x + 2, eye_y - 2, 13, 14), Color("#413a36"), false, 2.0)
+		draw_rect(Rect2(x - 10, eye_y, 9, 10), Color(0.61, 0.8, 0.83, 0.2))
+		draw_rect(Rect2(x + 4, eye_y, 9, 10), Color(0.61, 0.8, 0.83, 0.2))
+		draw_rect(Rect2(x + 1, eye_y + 3, 2, 2), Color("#413a36"))
+		draw_rect(Rect2(x - 9, eye_y, 4, 1), Color("#eff8f4"))
 
-	draw_rect(Rect2(x, y + 35, 9, 6), skin)
-	draw_rect(Rect2(x - 12, y + 39, 33, 17), top)
-	draw_rect(Rect2(x - 18, y + 42, 7, 13), top.darkened(0.04))
-	draw_rect(Rect2(x + 22, y + 42, 7, 13), top.darkened(0.04))
-	draw_rect(Rect2(x - 18, y + 53, 7, 5), skin)
-	draw_rect(Rect2(x + 22, y + 53, 7, 5), skin)
+	# Clothes silhouette and shaded folds.
+	var torso_y := head_y + 55
+	draw_rect(Rect2(x - torso_width / 2.0 - 2, torso_y + 4, torso_width + 4, 29), shadow)
+	draw_rect(Rect2(x - torso_width / 2.0, torso_y, torso_width, 31), top.darkened(0.23))
+	draw_rect(Rect2(x - torso_width / 2.0 + 4, torso_y, torso_width - 8, 28), top)
+	draw_rect(Rect2(x - torso_width / 2.0 + 5, torso_y + 3, 4, 20), top.lightened(0.12))
+	draw_rect(Rect2(x + torso_width / 2.0 - 8, torso_y + 5, 3, 21), top.darkened(0.17))
+	draw_rect(Rect2(x - torso_width / 2.0 + 3, torso_y + 26, torso_width - 6, 5), top.darkened(0.16))
 
+	# Neckline and character-specific jacket/shirt details.
 	if character_name == "Аня":
-		draw_rect(Rect2(x - 5, y + 39, 8, 17), accent)
-		draw_rect(Rect2(x + 5, y + 39, 8, 17), accent)
-		draw_rect(Rect2(x + 2, y + 39, 4, 17), Color("#ded9ca"))
+		draw_rect(Rect2(x - 10, torso_y, 9, 28), Color("#f5f0e2"))
+		draw_rect(Rect2(x + 2, torso_y, 9, 28), Color("#f5f0e2"))
+		draw_rect(Rect2(x - 3, torso_y + 1, 6, 27), accent)
+		draw_rect(Rect2(x - 1, torso_y + 4, 2, 2), Color("#e8d9ad"))
+		draw_rect(Rect2(x - 1, torso_y + 11, 2, 2), Color("#e8d9ad"))
 	elif character_name == "Артём":
-		draw_rect(Rect2(x - 5, y + 40, 4, 7), accent)
-		draw_rect(Rect2(x + 8, y + 40, 4, 7), accent)
+		draw_rect(Rect2(x - 6, torso_y + 1, 12, 8), accent.darkened(0.12))
+		draw_rect(Rect2(x - 4, torso_y + 2, 8, 7), top.darkened(0.36))
+		draw_rect(Rect2(x - 1, torso_y + 10, 2, 12), accent.darkened(0.08))
+		draw_rect(Rect2(x + 1, torso_y + 14, 2, 2), Color("#d4c7a6"))
 	elif character_name == "Таня":
-		draw_rect(Rect2(x - 8, y + 39, 9, 17), accent)
-		draw_rect(Rect2(x + 7, y + 39, 9, 17), accent)
-		draw_rect(Rect2(x + 2, y + 40, 4, 16), Color("#37302d"))
+		draw_rect(Rect2(x - 13, torso_y + 1, 11, 28), accent)
+		draw_rect(Rect2(x + 3, torso_y + 1, 11, 28), accent)
+		draw_rect(Rect2(x - 4, torso_y + 2, 8, 28), Color("#343035"))
+		draw_rect(Rect2(x - 12, torso_y + 4, 5, 2), Color("#bd9865"))
+	elif character_name == "Феруза":
+		draw_rect(Rect2(x - 9, torso_y + 2, 8, 27), accent.lightened(0.1))
+		draw_rect(Rect2(x + 2, torso_y + 2, 8, 27), accent.lightened(0.1))
+		draw_rect(Rect2(x - 1, torso_y + 7, 3, 3), Color("#d4c9b0"))
+		draw_rect(Rect2(x - 1, torso_y + 14, 3, 3), Color("#d4c9b0"))
+	elif character_name == "Алина":
+		draw_rect(Rect2(x - 6, torso_y + 1, 12, 8), Color("#e1c4a8"))
+		draw_rect(Rect2(x - 2, torso_y + 8, 4, 15), accent)
+		draw_rect(Rect2(x - 1, torso_y + 13, 2, 2), Color("#e5c27b"))
+	elif character_name == "Лиля":
+		draw_rect(Rect2(x - 7, torso_y - 3, 14, 7), Color("#181a20"))
+		draw_rect(Rect2(x - 1, torso_y + 5, 2, 16), Color("#3d3d45"))
 
-	draw_rect(Rect2(x - 10, y + 55, 11, 11), bottom)
-	draw_rect(Rect2(x + 6, y + 55, 11, 11), bottom)
-	draw_rect(Rect2(x - 12, y + 64, 13, 5), Color("#292b30"))
-	draw_rect(Rect2(x + 5, y + 64, 14, 5), Color("#292b30"))
+	# Arms swing while walking; sleeves, hands and cuffs are separately shaded.
+	var arm_y := torso_y + 5
+	var left_arm_x := x - torso_width / 2.0 - 7 + arm_swing
+	var right_arm_x := x + torso_width / 2.0 + 1 - arm_swing
+	draw_rect(Rect2(left_arm_x, arm_y, 7, 20), top.darkened(0.2))
+	draw_rect(Rect2(left_arm_x + 1, arm_y + 3, 4, 12), top)
+	draw_rect(Rect2(left_arm_x, arm_y + 15, 7, 4), accent.darkened(0.08))
+	draw_rect(Rect2(left_arm_x + 1, arm_y + 19, 5, 7), skin)
+	draw_rect(Rect2(right_arm_x, arm_y, 7, 20), top.darkened(0.2))
+	draw_rect(Rect2(right_arm_x + 2, arm_y + 3, 4, 12), top.lightened(0.05))
+	draw_rect(Rect2(right_arm_x, arm_y + 15, 7, 4), accent.darkened(0.08))
+	draw_rect(Rect2(right_arm_x + 1, arm_y + 19, 5, 7), skin)
+	draw_rect(Rect2(left_arm_x + 2, arm_y + 20, 2, 3), skin.lightened(0.15))
+	draw_rect(Rect2(right_arm_x + 2, arm_y + 20, 2, 3), skin.lightened(0.15))
+
+	# Separated trouser legs animate with a clear alternating walk cycle.
+	var leg_y := torso_y + 30
+	var leg_color := bottom
+	draw_rect(Rect2(x - 12 - leg_swing, leg_y, 11, 20), leg_color.darkened(0.18))
+	draw_rect(Rect2(x - 10 - leg_swing, leg_y + 2, 7, 14), leg_color)
+	draw_rect(Rect2(x + 2 + leg_swing, leg_y, 11, 20), leg_color.darkened(0.12))
+	draw_rect(Rect2(x + 4 + leg_swing, leg_y + 2, 7, 14), leg_color)
+	draw_rect(Rect2(x - 13 - leg_swing, leg_y + 17, 14, 5), Color("#282b32"))
+	draw_rect(Rect2(x + 1 + leg_swing, leg_y + 17, 15, 5), Color("#282b32"))
+	draw_rect(Rect2(x - 12 - leg_swing, leg_y + 17, 8, 2), Color("#686165"))
+	draw_rect(Rect2(x + 2 + leg_swing, leg_y + 17, 8, 2), Color("#686165"))
+
+	# Tiny highlights create a stronger pixel-art read at the game's native resolution.
+	draw_rect(Rect2(x - 13, head_y + 23, 3, 3), skin.lightened(0.24))
+	draw_rect(Rect2(x + 12, head_y + 36, 3, 3), skin.darkened(0.08))
+	draw_rect(Rect2(x - 11, torso_y + 8, 2, 4), top.lightened(0.22))
+	draw_rect(Rect2(x + 8, torso_y + 20, 2, 3), top.darkened(0.25))
 
 
 func _draw_intro_overlay() -> void:
